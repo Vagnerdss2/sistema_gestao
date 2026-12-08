@@ -300,5 +300,19 @@ class ItemMetadataTests(TestCase):
         self.assertEqual(response.json()["branch_id"], self.branch.pk)
         self.assertEqual(response.json()["department_id"], self.department.pk)
 
+    def test_item_metadata_without_assigned_employee_returns_null_department(self):
+        stock_item = InventoryItem.objects.create(
+            name="Monitor LG",
+            category=self.category,
+            branch=self.branch,
+            quantity=1,
+        )
+        response = self.client.get(
+            reverse("inventory:item-metadata", args=[stock_item.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["branch_id"], self.branch.pk)
+        self.assertIsNone(response.json()["department_id"])
+
 
 

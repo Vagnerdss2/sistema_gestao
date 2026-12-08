@@ -203,6 +203,40 @@ class ThirdPartyServiceOrderModelTests(TestCase):
         service.refresh_from_db()
         self.assertIsNone(service.equipment)
 
+    def test_third_party_service_can_be_resaved_after_equipment_and_supplier_deletion(self):
+        service = ServiceOrder.objects.create(**self._third_party_data())
+        self.equipment.delete()
+        self.supplier.delete()
+        service.refresh_from_db()
+
+        service.status = ServiceStatus.IN_PROGRESS
+        service.save()
+        service.refresh_from_db()
+
+        self.assertIsNone(service.equipment)
+        self.assertIsNone(service.supplier)
+        self.assertEqual(service.status, ServiceStatus.IN_PROGRESS)
+
+    def test_third_party_service_rejects_negative_value(self):
+        with self.assertRaises(ValidationError) as ctx:
+            ServiceOrder.objects.create(
+                **self._third_party_data(service_value=Decimal("-10.00"))
+            )
+        self.assertIn("service_value", ctx.exception.message_dict)
+
+    def test_third_party_stock_equipment_requires_manual_department(self):
+        stock_item = InventoryItem.objects.create(
+            name="Monitor LG",
+            category=self.category,
+            branch=self.branch,
+            quantity=1,
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            ServiceOrder.objects.create(
+                **self._third_party_data(equipment=stock_item, department=None)
+            )
+        self.assertIn("department", ctx.exception.message_dict)
+
 
 class ServiceOrderFormTests(TestCase):
     def setUp(self):
@@ -288,6 +322,25 @@ class ServiceOrderFormTests(TestCase):
             "searchable-select",
             ServiceOrderItemUsageForm()["item"].field.widget.attrs.get("class", ""),
         )
+
+    def test_form_rejects_negative_value(self):
+        data = {**self.base_data, "service_value": "-10.00"}
+        form = ServiceOrderForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("service_value", form.errors)
+
+    def test_form_accepts_valid_internal_service(self):
+        data = {
+            **self.base_data,
+            "service_type": ServiceType.INTERNAL,
+            "attended_user": self.employee.pk,
+            "technician": self.technician.pk,
+            "equipment": "",
+            "supplier": "",
+            "service_value": "",
+        }
+        form = ServiceOrderForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
 
 
 class ServiceOrderViewTests(TestCase):
@@ -380,8 +433,23 @@ class ServiceOrderViewTests(TestCase):
             reverse("supportdesk:service-detail", args=[self.third_party.pk])
         )
         self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["object"].equipment)
         self.assertContains(response, "Equipamento")
         self.assertContains(response, "—")
+
+    def test_service_list_renders_after_equipment_and_supplier_deletion(self):
+        self.equipment.delete()
+        self.supplier.delete()
+        response = self.client.get(reverse("supportdesk:service-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Equipamento não informado")
+        self.assertContains(response, "Terceiro não informado")
+
+    def test_service_edit_form_renders_datetime_for_html_input(self):
+        response = self.client.get(
+            reverse("supportdesk:service-update", args=[self.third_party.pk])
+        )
+        self.assertContains(response, 'value="2026-12-08T10:00"')
 
     def test_service_form_renders_conditional_field_hooks(self):
         response = self.client.get(reverse("supportdesk:service-create"))
@@ -434,3 +502,10 @@ class ServiceOrderDashboardTests(TestCase):
     def test_dashboard_shows_third_party_equipment(self):
         response = self.client.get(reverse("dashboard"))
         self.assertContains(response, "Notebook Dell")
+
+    def test_dashboard_renders_after_equipment_and_supplier_deletion(self):
+        self.equipment.delete()
+        self.supplier.delete()
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "—")

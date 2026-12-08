@@ -1,6 +1,9 @@
+from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
+from django.views.decorators.http import require_GET
 
 from core.views import AppCreateView, AppListView, AppUpdateView
 from organization.forms import (
@@ -233,6 +236,8 @@ class CategoryUpdateView(AppUpdateView):
 # API JSON AUXILIAR
 # ==============================================================================
 
+@login_required
+@require_GET
 def employee_metadata(request, pk: int):
     """
     Endpoint JSON que retorna os dados de setor e filial de um colaborador selecionado.
@@ -240,7 +245,10 @@ def employee_metadata(request, pk: int):
     Utilizado por scripts JavaScript no frontend para autopreencher a filial e o setor
     ao selecionar um colaborador nas telas de Abertura de Ordem de Serviço ou Atribuição.
     """
-    employee = Employee.objects.select_related("department", "branch").get(pk=pk)
+    employee = get_object_or_404(
+        Employee.objects.select_related("department", "branch"),
+        pk=pk,
+    )
     return JsonResponse(
         {
             "department_id": employee.department_id,

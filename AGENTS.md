@@ -21,7 +21,7 @@ Teste único:
 .venv/bin/python manage.py test inventory.tests.InventoryFeatureTests.test_quick_stock_entry_reusing_registered_item
 ```
 
-Não há lint, formatador, typecheck, CI ou pre-commit configurados. A verificação é `manage.py check` + suíte (48 testes).
+Não há lint, formatador, typecheck, CI ou pre-commit configurados. A verificação é `manage.py check` + suíte (59 testes).
 
 ## Ambiente
 

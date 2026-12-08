@@ -43,7 +43,10 @@ class ServiceOrderForm(StyledModelForm):
         }
         widgets = {
             "solution_description": forms.Textarea(attrs={"rows": 4}),
-            "service_datetime": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+            "service_datetime": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M",
+                attrs={"type": "datetime-local"},
+            ),
             "attended_user": forms.Select(attrs={"class": "searchable-select"}),
             "technician": forms.Select(attrs={"class": "searchable-select"}),
             "equipment": forms.Select(attrs={"class": "searchable-select"}),

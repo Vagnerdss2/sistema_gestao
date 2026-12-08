@@ -1,4 +1,7 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from core.models import TimeStampedModel
@@ -77,6 +80,7 @@ class ServiceOrder(TimeStampedModel):
         decimal_places=2,
         null=True,
         blank=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
     )
     has_warranty = models.BooleanField("teve garantia", default=False)
     attended_user = models.ForeignKey(
@@ -124,6 +128,12 @@ class ServiceOrder(TimeStampedModel):
         """Valida as regras de serviços internos e de manutenções terceirizadas."""
         errors = {}
 
+        persisted = None
+        if self.pk and not self._state.adding:
+            persisted = type(self).objects.filter(pk=self.pk).values(
+                "service_type", "equipment_id", "supplier_id"
+            ).first()
+
         if self.service_type == ServiceType.INTERNAL:
             if not self.attended_user_id:
                 errors["attended_user"] = "Informe o usuario atendido para servicos internos."
@@ -136,9 +146,19 @@ class ServiceOrder(TimeStampedModel):
                 if self.attended_user.branch_id != self.branch_id:
                     errors["branch"] = "A filial deve corresponder ao usuario atendido."
         elif self.service_type == ServiceType.THIRD_PARTY:
-            if not self.equipment_id:
+            allow_missing_equipment = bool(
+                persisted
+                and persisted["service_type"] == ServiceType.THIRD_PARTY
+                and persisted["equipment_id"] is None
+            )
+            allow_missing_supplier = bool(
+                persisted
+                and persisted["service_type"] == ServiceType.THIRD_PARTY
+                and persisted["supplier_id"] is None
+            )
+            if not self.equipment_id and not allow_missing_equipment:
                 errors["equipment"] = "Informe o equipamento da manutencao."
-            if not self.supplier_id:
+            if not self.supplier_id and not allow_missing_supplier:
                 errors["supplier"] = "Informe o terceiro/fornecedor responsavel."
             if self.service_value is None:
                 errors["service_value"] = "Informe o valor do servico."

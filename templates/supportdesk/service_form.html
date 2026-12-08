@@ -9,41 +9,48 @@
         const departmentField = document.getElementById("id_department");
         const branchField = document.getElementById("id_branch");
 
+        let employeeRequestId = 0;
+        let equipmentRequestId = 0;
+
         async function syncEmployeeMetadata() {
+            const requestId = ++employeeRequestId;
             if (!attendedUserField || !attendedUserField.value) {
                 return;
             }
 
             const response = await fetch(`/organizacao/colaboradores/${attendedUserField.value}/metadata/`);
-            if (!response.ok) {
+            if (!response.ok || requestId !== employeeRequestId) {
                 return;
             }
 
             const payload = await response.json();
             if (departmentField) {
-                departmentField.value = payload.department_id;
+                departmentField.value = payload.department_id || "";
             }
             if (branchField) {
-                branchField.value = payload.branch_id;
+                branchField.value = payload.branch_id || "";
             }
         }
 
         async function syncEquipmentMetadata() {
+            const requestId = ++equipmentRequestId;
             if (!equipmentField || !equipmentField.value) {
+                if (departmentField) departmentField.value = "";
+                if (branchField) branchField.value = "";
                 return;
             }
 
             const response = await fetch(`/estoque/${equipmentField.value}/metadata/`);
-            if (!response.ok) {
+            if (!response.ok || requestId !== equipmentRequestId) {
                 return;
             }
 
             const payload = await response.json();
-            if (departmentField && payload.department_id) {
-                departmentField.value = payload.department_id;
+            if (departmentField) {
+                departmentField.value = payload.department_id || "";
             }
             if (branchField) {
-                branchField.value = payload.branch_id;
+                branchField.value = payload.branch_id || "";
             }
         }
 
@@ -64,8 +71,6 @@
 
         window.addEventListener("load", function () {
             updateServiceTypeFields();
-            attendedUserField?.tomselect?.on("change", syncEmployeeMetadata);
-            equipmentField?.tomselect?.on("change", syncEquipmentMetadata);
         });
     </script>
 {% endblock %}
