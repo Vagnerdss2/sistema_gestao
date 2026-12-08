@@ -7,7 +7,14 @@ from django.utils import timezone
 
 from inventory.models import InventoryItem, InventoryStatus
 from organization.models import Branch, Department, Employee, EquipmentCategory, Supplier
-from supportdesk.models import ServiceItemUsageType, ServiceOrder, ServiceOrderItemUsage, ServiceType
+from supportdesk.forms import ServiceOrderForm
+from supportdesk.models import (
+    ServiceItemUsageType,
+    ServiceOrder,
+    ServiceOrderItemUsage,
+    ServiceStatus,
+    ServiceType,
+)
 from supportdesk.services import process_service_item_usages
 
 
@@ -193,3 +200,83 @@ class ThirdPartyServiceOrderModelTests(TestCase):
         self.equipment.delete()
         service.refresh_from_db()
         self.assertIsNone(service.equipment)
+
+
+class ServiceOrderFormTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.set([self.branch])
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.technician = Employee.objects.create(
+            full_name="Leo Silva",
+            job_title="Tecnico",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.supplier = Supplier.objects.create(
+            legal_name="Assistencia XYZ",
+            cnpj="12.345.678/0001-90",
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.equipment = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+        self.base_data = {
+            "title": "Manutencao",
+            "short_description": "x",
+            "solution_description": "y",
+            "service_type": ServiceType.THIRD_PARTY,
+            "equipment": self.equipment.pk,
+            "supplier": self.supplier.pk,
+            "service_value": "450.00",
+            "has_warranty": "on",
+            "department": self.department.pk,
+            "branch": self.branch.pk,
+            "service_datetime": "2026-12-08T10:00",
+            "status": ServiceStatus.DONE,
+        }
+
+    def test_form_marks_people_and_equipment_selects_as_searchable(self):
+        form = ServiceOrderForm()
+        for name in ("attended_user", "technician", "equipment", "supplier"):
+            self.assertIn("searchable-select", form.fields[name].widget.attrs.get("class", ""))
+
+    def test_form_rejects_internal_without_attended_user(self):
+        data = {
+            **self.base_data,
+            "service_type": ServiceType.INTERNAL,
+            "attended_user": "",
+            "technician": "",
+        }
+        form = ServiceOrderForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn(
+            "Informe o usuario atendido para servicos internos.",
+            form.errors["attended_user"],
+        )
+        self.assertIn(
+            "Informe o tecnico responsavel para servicos internos.",
+            form.errors["technician"],
+        )
+
+    def test_form_rejects_third_party_without_equipment(self):
+        data = {**self.base_data, "equipment": ""}
+        form = ServiceOrderForm(data=data)
+        self.assertFalse(form.is_valid())
+        self.assertIn("equipment", form.errors)
+
+    def test_form_accepts_third_party_with_zero_value(self):
+        data = {**self.base_data, "service_value": "0.00"}
+        form = ServiceOrderForm(data=data)
+        self.assertTrue(form.is_valid(), form.errors)
