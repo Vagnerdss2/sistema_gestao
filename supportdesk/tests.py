@@ -1,8 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from inventory.models import InventoryItem, InventoryStatus
@@ -280,3 +282,97 @@ class ServiceOrderFormTests(TestCase):
         data = {**self.base_data, "service_value": "0.00"}
         form = ServiceOrderForm(data=data)
         self.assertTrue(form.is_valid(), form.errors)
+
+
+class ServiceOrderViewTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="tester", password="secret")
+        self.client.force_login(self.user)
+
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.set([self.branch])
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.technician = Employee.objects.create(
+            full_name="Leo Silva",
+            job_title="Tecnico",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.supplier = Supplier.objects.create(
+            legal_name="Assistencia XYZ",
+            cnpj="12.345.678/0001-90",
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.equipment = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+        self.third_party = ServiceOrder.objects.create(
+            title="Manutencao do notebook",
+            short_description="Troca de placa",
+            solution_description="Placa substituida pela assistencia.",
+            service_type=ServiceType.THIRD_PARTY,
+            equipment=self.equipment,
+            supplier=self.supplier,
+            service_value=Decimal("450.00"),
+            has_warranty=True,
+            service_datetime=timezone.make_aware(datetime(2026, 12, 8, 10, 0)),
+        )
+        self.internal = ServiceOrder.objects.create(
+            title="Atendimento interno",
+            short_description="Suporte",
+            solution_description="Resolvido.",
+            attended_user=self.employee,
+            technician=self.technician,
+            department=self.department,
+            branch=self.branch,
+            service_datetime=timezone.make_aware(datetime(2026, 12, 7, 10, 0)),
+        )
+
+    def test_service_list_shows_third_party_fields(self):
+        response = self.client.get(reverse("supportdesk:service-list"))
+        self.assertContains(response, "Notebook Dell")
+        self.assertContains(response, "Assistencia XYZ")
+
+    def test_service_list_filters_by_service_type(self):
+        response = self.client.get(
+            reverse("supportdesk:service-list"),
+            {"service_type": "third_party"},
+        )
+        self.assertContains(response, "Manutencao do notebook")
+        self.assertNotContains(response, "Atendimento interno")
+
+    def test_service_detail_shows_third_party_fields(self):
+        response = self.client.get(
+            reverse("supportdesk:service-detail", args=[self.third_party.pk])
+        )
+        self.assertContains(response, "Terceirizado")
+        self.assertContains(response, "Assistencia XYZ")
+        self.assertContains(response, "R$ 450,00")
+
+    def test_detail_renders_internal_service_without_value(self):
+        response = self.client.get(
+            reverse("supportdesk:service-detail", args=[self.internal.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "—")
+
+    def test_detail_renders_after_equipment_deletion(self):
+        self.equipment.delete()
+        response = self.client.get(
+            reverse("supportdesk:service-detail", args=[self.third_party.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Equipamento")
+        self.assertContains(response, "—")
