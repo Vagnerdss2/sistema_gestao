@@ -66,6 +66,9 @@ class ServiceOrderItemUsageForm(StyledModelForm):
     class Meta:
         model = ServiceOrderItemUsage
         fields = ["item", "usage_type", "quantity"]
+        widgets = {
+            "item": forms.Select(attrs={"class": "searchable-select"}),
+        }
 
 
 # Formset dinâmico que permite associar múltiplos itens/peças a uma única Ordem de Serviço

@@ -45,6 +45,7 @@ class InventoryItemForm(StyledModelForm):
             "acquisition_date": forms.DateInput(attrs={"type": "date"}),
             "unit_price": forms.NumberInput(attrs={"step": "0.01", "min": "0"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
+            "assigned_employee": forms.Select(attrs={"class": "searchable-select"}),
         }
 
 
@@ -152,6 +153,7 @@ class AssignEmployeeForm(StyledForm):
         label="Colaborador",
         empty_label="Selecione o colaborador...",
         help_text="Colaborador que receberá a(s) unidade(s) do equipamento.",
+        widget=forms.Select(attrs={"class": "searchable-select"}),
     )
     quantity = forms.IntegerField(
         label="Quantidade para dar baixa / entregar",

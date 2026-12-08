@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from inventory.models import InventoryItem, InventoryStatus
 from organization.models import Branch, Department, Employee, EquipmentCategory, Supplier
-from supportdesk.forms import ServiceOrderForm
+from supportdesk.forms import ServiceOrderForm, ServiceOrderItemUsageForm
 from supportdesk.models import (
     ServiceItemUsageType,
     ServiceOrder,
@@ -282,6 +282,12 @@ class ServiceOrderFormTests(TestCase):
         data = {**self.base_data, "service_value": "0.00"}
         form = ServiceOrderForm(data=data)
         self.assertTrue(form.is_valid(), form.errors)
+
+    def test_item_usage_select_is_searchable(self):
+        self.assertIn(
+            "searchable-select",
+            ServiceOrderItemUsageForm()["item"].field.widget.attrs.get("class", ""),
+        )
 
 
 class ServiceOrderViewTests(TestCase):

@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from inventory.forms import AssignEmployeeForm, InventoryItemForm
 from inventory.models import InventoryItem, InventoryStatus, MovementType, StockMovement
 from organization.models import Branch, Department, Employee, EquipmentCategory
 
@@ -45,6 +46,16 @@ class InventoryFeatureTests(TestCase):
             unit_price=Decimal("450.00"),
             quantity=10,
             branch=self.branch,
+        )
+
+    def test_inventory_people_selects_are_searchable(self):
+        self.assertIn(
+            "searchable-select",
+            InventoryItemForm()["assigned_employee"].field.widget.attrs.get("class", ""),
+        )
+        self.assertIn(
+            "searchable-select",
+            AssignEmployeeForm()["employee"].field.widget.attrs.get("class", ""),
         )
 
     def test_create_item_with_acquisition_date_and_unit_price(self):
