@@ -389,3 +389,48 @@ class ServiceOrderViewTests(TestCase):
         self.assertContains(response, 'data-field="attended_user"')
         self.assertContains(response, 'data-field="equipment"')
         self.assertContains(response, "syncEquipmentMetadata")
+
+
+class ServiceOrderDashboardTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="dashboard", password="secret")
+        self.client.force_login(self.user)
+
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.set([self.branch])
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.supplier = Supplier.objects.create(
+            legal_name="Assistencia XYZ",
+            cnpj="12.345.678/0001-90",
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.equipment = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+        ServiceOrder.objects.create(
+            title="Manutencao do notebook",
+            short_description="Troca de placa",
+            solution_description="Placa substituida pela assistencia.",
+            service_type=ServiceType.THIRD_PARTY,
+            equipment=self.equipment,
+            supplier=self.supplier,
+            service_value=Decimal("450.00"),
+            has_warranty=True,
+            service_datetime=timezone.make_aware(datetime(2026, 12, 8, 10, 0)),
+        )
+
+    def test_dashboard_shows_third_party_equipment(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "Notebook Dell")

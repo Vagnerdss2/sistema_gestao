@@ -96,9 +96,9 @@
                 <thead class="border-b border-slate-200 text-slate-500">
                     <tr>
                         <th class="px-4 py-3">Titulo</th>
-                        <th class="px-4 py-3">Usuario</th>
+                        <th class="px-4 py-3">Usuario / Equipamento</th>
                         <th class="px-4 py-3">Setor</th>
-                        <th class="px-4 py-3">Tecnico</th>
+                        <th class="px-4 py-3">Tecnico / Terceiro</th>
                         <th class="px-4 py-3">Data</th>
                     </tr>
                 </thead>
@@ -106,9 +106,21 @@
                     {% for service in recent_service_orders %}
                         <tr class="border-b border-slate-100">
                             <td class="px-4 py-3">{{ service.title }}</td>
-                            <td class="px-4 py-3">{{ service.attended_user }}</td>
+                            <td class="px-4 py-3">
+                                {% if service.service_type == "third_party" %}
+                                    {{ service.equipment|default:"—" }}
+                                {% else %}
+                                    {{ service.attended_user|default:"—" }}
+                                {% endif %}
+                            </td>
                             <td class="px-4 py-3">{{ service.department }}</td>
-                            <td class="px-4 py-3">{{ service.technician }}</td>
+                            <td class="px-4 py-3">
+                                {% if service.service_type == "third_party" %}
+                                    {{ service.supplier|default:"—" }}
+                                {% else %}
+                                    {{ service.technician|default:"—" }}
+                                {% endif %}
+                            </td>
                             <td class="px-4 py-3">{{ service.service_datetime|date:"d/m/Y H:i" }}</td>
                         </tr>
                     {% empty %}

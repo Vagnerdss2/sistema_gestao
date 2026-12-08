@@ -108,7 +108,12 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 "open_tasks": KanbanTask.objects.exclude(status=TaskStatus.DONE).count(),
                 # Últimas 5 ordens de serviço registradas
                 "recent_service_orders": ServiceOrder.objects.select_related(
-                    "attended_user", "branch", "department", "technician"
+                    "attended_user",
+                    "branch",
+                    "department",
+                    "technician",
+                    "equipment",
+                    "supplier",
                 )[:5],
                 "service_summary": service_summary,
                 # Dados para os gráficos
