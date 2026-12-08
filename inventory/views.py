@@ -1,11 +1,14 @@
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db import models, transaction
 from django.db.models import F, Q, Sum
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 from django.views.generic.edit import FormView
 
 from core.views import AppCreateView, AppDeleteView, AppDetailView, AppFormPageView, AppListView, AppUpdateView
@@ -762,6 +765,25 @@ class InventoryItemDiscardView(AppFormPageView, FormView):
             f"O equipamento '{item.name}' foi marcado como Descartado com sucesso.",
         )
         return redirect("inventory:item-list")
+
+
+@login_required
+@require_GET
+def item_metadata(request, pk: int):
+    """Retorna filial e setor do equipamento para autopreenchimento de formulários."""
+    item = get_object_or_404(
+        InventoryItem.objects.select_related("branch", "assigned_employee__department"),
+        pk=pk,
+    )
+    employee = item.assigned_employee
+    return JsonResponse(
+        {
+            "branch_id": item.branch_id,
+            "branch_name": item.branch.name,
+            "department_id": employee.department_id if employee else None,
+            "department_name": employee.department.name if employee else "",
+        }
+    )
 
 
 

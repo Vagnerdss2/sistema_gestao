@@ -382,3 +382,10 @@ class ServiceOrderViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Equipamento")
         self.assertContains(response, "—")
+
+    def test_service_form_renders_conditional_field_hooks(self):
+        response = self.client.get(reverse("supportdesk:service-create"))
+        self.assertContains(response, 'id="id_service_type"')
+        self.assertContains(response, 'data-field="attended_user"')
+        self.assertContains(response, 'data-field="equipment"')
+        self.assertContains(response, "syncEquipmentMetadata")

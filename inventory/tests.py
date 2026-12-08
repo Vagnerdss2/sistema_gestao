@@ -268,4 +268,37 @@ class InventoryFeatureTests(TestCase):
         self.assertEqual(movement.notes, "Equipamento queimado por sobretensão")
 
 
+class ItemMetadataTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="metadata", password="secret")
+        self.client.force_login(self.user)
+
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.add(self.branch)
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.item = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+
+    def test_item_metadata_returns_branch_and_department(self):
+        response = self.client.get(
+            reverse("inventory:item-metadata", args=[self.item.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["branch_id"], self.branch.pk)
+        self.assertEqual(response.json()["department_id"], self.department.pk)
+
+
 
