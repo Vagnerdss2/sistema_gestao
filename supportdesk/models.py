@@ -26,20 +26,64 @@ class ServiceItemUsageType(models.TextChoices):
     PART = "part", "Peca/Item Consumido"
 
 
+class ServiceType(models.TextChoices):
+    """
+    Classificação da origem do serviço:
+    - INTERNAL: atendimento interno realizado por um técnico da equipe.
+    - THIRD_PARTY: manutenção de equipamento executada por terceiro.
+    """
+    INTERNAL = "internal", "Interno"
+    THIRD_PARTY = "third_party", "Terceirizado"
+
+
 class ServiceOrder(TimeStampedModel):
     """
     Representa uma Ordem de Serviço / Atendimento de Suporte de TI.
     
     Registra data, horário, usuário solicitante/atendido, setor, filial,
     técnico executor, descrição do chamado, solução técnica aplicada e status.
+    Também cobre manutenções terceirizadas, com equipamento, fornecedor,
+    valor e informação de garantia.
     """
 
+    service_type = models.CharField(
+        "tipo de servico",
+        max_length=20,
+        choices=ServiceType.choices,
+        default=ServiceType.INTERNAL,
+    )
     title = models.CharField("titulo", max_length=160)
     short_description = models.CharField("descricao curta", max_length=255)
     solution_description = models.TextField("solucao aplicada")
+    equipment = models.ForeignKey(
+        "inventory.InventoryItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="service_orders",
+        verbose_name="equipamento",
+    )
+    supplier = models.ForeignKey(
+        "organization.Supplier",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="service_orders",
+        verbose_name="terceiro / fornecedor",
+    )
+    service_value = models.DecimalField(
+        "valor do servico (R$)",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    has_warranty = models.BooleanField("teve garantia", default=False)
     attended_user = models.ForeignKey(
         "organization.Employee",
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="service_orders_as_customer",
         verbose_name="usuario atendido",
     )
@@ -58,6 +102,8 @@ class ServiceOrder(TimeStampedModel):
     technician = models.ForeignKey(
         "organization.Employee",
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="service_orders_as_technician",
         verbose_name="tecnico responsavel",
     )
@@ -75,26 +121,54 @@ class ServiceOrder(TimeStampedModel):
         verbose_name_plural = "ordens de servico"
 
     def clean(self) -> None:
-        """Valida se filial e setor coincidem com os dados cadastrais do colaborador atendido."""
-        if self.attended_user_id and self.department_id:
-            if self.attended_user.department_id != self.department_id:
-                raise ValidationError({"department": "O setor deve corresponder ao usuario atendido."})
-        if self.attended_user_id and self.branch_id:
-            if self.attended_user.branch_id != self.branch_id:
-                raise ValidationError({"branch": "A filial deve corresponder ao usuario atendido."})
+        """Valida as regras de serviços internos e de manutenções terceirizadas."""
+        errors = {}
+
+        if self.service_type == ServiceType.INTERNAL:
+            if not self.attended_user_id:
+                errors["attended_user"] = "Informe o usuario atendido para servicos internos."
+            if not self.technician_id:
+                errors["technician"] = "Informe o tecnico responsavel para servicos internos."
+            if self.attended_user_id and self.department_id:
+                if self.attended_user.department_id != self.department_id:
+                    errors["department"] = "O setor deve corresponder ao usuario atendido."
+            if self.attended_user_id and self.branch_id:
+                if self.attended_user.branch_id != self.branch_id:
+                    errors["branch"] = "A filial deve corresponder ao usuario atendido."
+        elif self.service_type == ServiceType.THIRD_PARTY:
+            if not self.equipment_id:
+                errors["equipment"] = "Informe o equipamento da manutencao."
+            if not self.supplier_id:
+                errors["supplier"] = "Informe o terceiro/fornecedor responsavel."
+            if self.service_value is None:
+                errors["service_value"] = "Informe o valor do servico."
+            if not self.department_id:
+                errors["department"] = "Informe o setor do equipamento."
+            if not self.branch_id:
+                errors["branch"] = "Informe a filial do equipamento."
+
         if (
             self.department_id
             and self.branch_id
             and not self.department.branches.filter(pk=self.branch_id).exists()
         ):
-            raise ValidationError({"branch": "A filial precisa estar habilitada para o setor informado."})
+            errors["branch"] = "A filial precisa estar habilitada para o setor informado."
+
+        if errors:
+            raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        """Autopreencha setor e filial a partir do colaborador atendido se omitidos."""
-        if self.attended_user_id and not self.department_id:
-            self.department = self.attended_user.department
-        if self.attended_user_id and not self.branch_id:
-            self.branch = self.attended_user.branch
+        """Autopreenche setor e filial conforme o colaborador ou o equipamento."""
+        if self.service_type == ServiceType.INTERNAL and self.attended_user_id:
+            if not self.department_id:
+                self.department = self.attended_user.department
+            if not self.branch_id:
+                self.branch = self.attended_user.branch
+        if self.equipment_id:
+            if not self.branch_id:
+                self.branch = self.equipment.branch
+            if not self.department_id and self.equipment.assigned_employee_id:
+                self.department = self.equipment.assigned_employee.department
         self.full_clean()
         return super().save(*args, **kwargs)
 

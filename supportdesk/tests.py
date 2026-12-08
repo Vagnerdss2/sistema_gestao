@@ -1,11 +1,13 @@
 from datetime import datetime
+from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
-from inventory.models import InventoryItem
-from organization.models import Branch, Department, Employee, EquipmentCategory
-from supportdesk.models import ServiceItemUsageType, ServiceOrder, ServiceOrderItemUsage
+from inventory.models import InventoryItem, InventoryStatus
+from organization.models import Branch, Department, Employee, EquipmentCategory, Supplier
+from supportdesk.models import ServiceItemUsageType, ServiceOrder, ServiceOrderItemUsage, ServiceType
 from supportdesk.services import process_service_item_usages
 
 
@@ -58,3 +60,136 @@ class ServiceOrderTests(TestCase):
 
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, 8)
+
+
+class ThirdPartyServiceOrderModelTests(TestCase):
+    def setUp(self):
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.other_branch = Branch.objects.create(name="Filial 2", code="FL2", city="Campinas", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.set([self.branch])
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            email="paula@example.com",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.technician = Employee.objects.create(
+            full_name="Leo Silva",
+            email="leo@example.com",
+            job_title="Tecnico",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.supplier = Supplier.objects.create(
+            legal_name="Assistencia XYZ",
+            cnpj="12.345.678/0001-90",
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.equipment = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+        self.service_datetime = timezone.make_aware(datetime(2026, 12, 8, 10, 0))
+
+    def _third_party_data(self, **overrides):
+        data = {
+            "title": "Manutencao do notebook",
+            "short_description": "Troca de placa",
+            "solution_description": "Placa substituida pela assistencia.",
+            "service_type": ServiceType.THIRD_PARTY,
+            "equipment": self.equipment,
+            "supplier": self.supplier,
+            "service_value": Decimal("450.00"),
+            "has_warranty": True,
+            "department": self.department,
+            "branch": self.branch,
+            "service_datetime": self.service_datetime,
+        }
+        data.update(overrides)
+        return data
+
+    def test_internal_service_defaults_to_internal(self):
+        service = ServiceOrder.objects.create(
+            title="Atendimento interno",
+            short_description="x",
+            solution_description="y",
+            attended_user=self.employee,
+            technician=self.technician,
+            department=self.department,
+            branch=self.branch,
+            service_datetime=self.service_datetime,
+        )
+        self.assertEqual(service.service_type, ServiceType.INTERNAL)
+
+    def test_internal_service_requires_attended_user_and_technician(self):
+        with self.assertRaises(ValidationError) as ctx:
+            ServiceOrder.objects.create(
+                title="Sem usuario",
+                short_description="x",
+                solution_description="y",
+                department=self.department,
+                branch=self.branch,
+                service_datetime=self.service_datetime,
+            )
+        self.assertIn("attended_user", ctx.exception.message_dict)
+        self.assertIn("technician", ctx.exception.message_dict)
+
+    def test_third_party_service_requires_equipment_supplier_and_value(self):
+        with self.assertRaises(ValidationError) as ctx:
+            ServiceOrder.objects.create(
+                **self._third_party_data(
+                    equipment=None,
+                    supplier=None,
+                    service_value=None,
+                )
+            )
+        for field in ("equipment", "supplier", "service_value"):
+            self.assertIn(field, ctx.exception.message_dict)
+
+    def test_third_party_service_accepts_zero_value_and_warranty(self):
+        service = ServiceOrder.objects.create(
+            **self._third_party_data(service_value=Decimal("0.00"), has_warranty=True)
+        )
+        self.assertEqual(service.service_value, Decimal("0.00"))
+        self.assertTrue(service.has_warranty)
+        self.assertIsNone(service.attended_user)
+        self.assertIsNone(service.technician)
+
+    def test_third_party_service_autofills_branch_and_department_from_equipment(self):
+        service = ServiceOrder.objects.create(
+            **self._third_party_data(department=None, branch=None)
+        )
+        self.assertEqual(service.branch, self.branch)
+        self.assertEqual(service.department, self.department)
+
+    def test_third_party_without_assigned_employee_uses_manual_department(self):
+        stock_item = InventoryItem.objects.create(
+            name="Monitor LG",
+            category=self.category,
+            branch=self.branch,
+            quantity=1,
+        )
+        service = ServiceOrder.objects.create(
+            **self._third_party_data(equipment=stock_item)
+        )
+        self.assertEqual(service.department, self.department)
+        self.assertEqual(service.branch, self.branch)
+
+    def test_third_party_rejects_branch_not_enabled_for_department(self):
+        with self.assertRaises(ValidationError) as ctx:
+            ServiceOrder.objects.create(
+                **self._third_party_data(branch=self.other_branch)
+            )
+        self.assertIn("branch", ctx.exception.message_dict)
+
+    def test_equipment_deletion_preserves_third_party_service(self):
+        service = ServiceOrder.objects.create(**self._third_party_data())
+        self.equipment.delete()
+        service.refresh_from_db()
+        self.assertIsNone(service.equipment)
