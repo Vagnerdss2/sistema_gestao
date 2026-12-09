@@ -3,29 +3,74 @@
 {% block content %}
     {{ block.super }}
     <script>
+        const serviceTypeField = document.getElementById("id_service_type");
         const attendedUserField = document.getElementById("id_attended_user");
+        const equipmentField = document.getElementById("id_equipment");
         const departmentField = document.getElementById("id_department");
         const branchField = document.getElementById("id_branch");
 
+        let employeeRequestId = 0;
+        let equipmentRequestId = 0;
+
         async function syncEmployeeMetadata() {
+            const requestId = ++employeeRequestId;
             if (!attendedUserField || !attendedUserField.value) {
                 return;
             }
 
             const response = await fetch(`/organizacao/colaboradores/${attendedUserField.value}/metadata/`);
-            if (!response.ok) {
+            if (!response.ok || requestId !== employeeRequestId) {
                 return;
             }
 
             const payload = await response.json();
             if (departmentField) {
-                departmentField.value = payload.department_id;
+                departmentField.value = payload.department_id || "";
             }
             if (branchField) {
-                branchField.value = payload.branch_id;
+                branchField.value = payload.branch_id || "";
             }
         }
 
+        async function syncEquipmentMetadata() {
+            const requestId = ++equipmentRequestId;
+            if (!equipmentField || !equipmentField.value) {
+                if (departmentField) departmentField.value = "";
+                if (branchField) branchField.value = "";
+                return;
+            }
+
+            const response = await fetch(`/estoque/${equipmentField.value}/metadata/`);
+            if (!response.ok || requestId !== equipmentRequestId) {
+                return;
+            }
+
+            const payload = await response.json();
+            if (departmentField) {
+                departmentField.value = payload.department_id || "";
+            }
+            if (branchField) {
+                branchField.value = payload.branch_id || "";
+            }
+        }
+
+        function updateServiceTypeFields() {
+            const isThirdParty = serviceTypeField && serviceTypeField.value === "third_party";
+
+            document.querySelectorAll('[data-field="attended_user"], [data-field="technician"]').forEach(function (element) {
+                element.classList.toggle("hidden", isThirdParty);
+            });
+            document.querySelectorAll('[data-field="equipment"], [data-field="supplier"], [data-field="service_value"], [data-field="has_warranty"]').forEach(function (element) {
+                element.classList.toggle("hidden", !isThirdParty);
+            });
+        }
+
+        serviceTypeField?.addEventListener("change", updateServiceTypeFields);
         attendedUserField?.addEventListener("change", syncEmployeeMetadata);
+        equipmentField?.addEventListener("change", syncEquipmentMetadata);
+
+        window.addEventListener("load", function () {
+            updateServiceTypeFields();
+        });
     </script>
 {% endblock %}

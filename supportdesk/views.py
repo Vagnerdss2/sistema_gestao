@@ -1,27 +1,66 @@
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import redirect
 
 from core.views import AppDetailView, AppFormPageView, AppListView
 from supportdesk.forms import ServiceOrderForm, ServiceOrderItemUsageFormSet
-from supportdesk.models import ServiceOrder
+from supportdesk.models import ServiceOrder, ServiceStatus, ServiceType
 from supportdesk.services import process_service_item_usages
 
 
 class ServiceOrderListView(AppListView):
     """
     Listagem de todas as Ordens de Serviço e Atendimentos de TI registrados no sistema.
-    
-    Carrega previamente os relacionamentos com usuário atendido, departamento, filial e técnico.
+
+    Carrega previamente usuário atendido, setor, filial, técnico, equipamento e
+    terceiro, e permite filtrar por texto, tipo de serviço e status.
     """
     model = ServiceOrder
-    queryset = ServiceOrder.objects.select_related(
-        "attended_user", "department", "branch", "technician"
-    )
+    template_name = "supportdesk/service_list.html"
     page_title = "Servicos Executados"
-    page_description = "Registro de atendimentos, manutencoes e consumos relacionados."
+    page_description = "Registro de atendimentos internos e manutencoes terceirizadas."
     create_url_name = "supportdesk:service-create"
     update_url_name = "supportdesk:service-update"
     detail_url_name = "supportdesk:service-detail"
+
+    def get_queryset(self):
+        qs = ServiceOrder.objects.select_related(
+            "attended_user",
+            "department",
+            "branch",
+            "technician",
+            "equipment",
+            "supplier",
+        )
+        q = self.request.GET.get("q", "").strip()
+        service_type = self.request.GET.get("service_type", "").strip()
+        status = self.request.GET.get("status", "").strip()
+
+        if q:
+            qs = qs.filter(
+                Q(title__icontains=q)
+                | Q(short_description__icontains=q)
+                | Q(solution_description__icontains=q)
+                | Q(attended_user__full_name__icontains=q)
+                | Q(technician__full_name__icontains=q)
+                | Q(supplier__legal_name__icontains=q)
+                | Q(equipment__name__icontains=q)
+                | Q(equipment__serial_number__icontains=q)
+            )
+        if service_type:
+            qs = qs.filter(service_type=service_type)
+        if status:
+            qs = qs.filter(status=status)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["service_types"] = ServiceType.choices
+        context["status_choices"] = ServiceStatus.choices
+        context["q"] = self.request.GET.get("q", "").strip()
+        context["selected_service_type"] = self.request.GET.get("service_type", "").strip()
+        context["selected_status"] = self.request.GET.get("status", "").strip()
+        return context
 
 
 class ServiceOrderCreateView(AppFormPageView):
@@ -93,7 +132,12 @@ class ServiceOrderDetailView(AppDetailView):
     """
     model = ServiceOrder
     queryset = ServiceOrder.objects.select_related(
-        "attended_user", "department", "branch", "technician"
+        "attended_user",
+        "department",
+        "branch",
+        "technician",
+        "equipment",
+        "supplier",
     ).prefetch_related("item_usages__item")
     page_title = "Detalhes do Servico"
     list_url_name = "supportdesk:service-list"

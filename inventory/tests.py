@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from inventory.forms import AssignEmployeeForm, InventoryItemForm
 from inventory.models import InventoryItem, InventoryStatus, MovementType, StockMovement
 from organization.models import Branch, Department, Employee, EquipmentCategory
 
@@ -45,6 +46,16 @@ class InventoryFeatureTests(TestCase):
             unit_price=Decimal("450.00"),
             quantity=10,
             branch=self.branch,
+        )
+
+    def test_inventory_people_selects_are_searchable(self):
+        self.assertIn(
+            "searchable-select",
+            InventoryItemForm()["assigned_employee"].field.widget.attrs.get("class", ""),
+        )
+        self.assertIn(
+            "searchable-select",
+            AssignEmployeeForm()["employee"].field.widget.attrs.get("class", ""),
         )
 
     def test_create_item_with_acquisition_date_and_unit_price(self):
@@ -255,6 +266,53 @@ class InventoryFeatureTests(TestCase):
         movement = self.item.movements.latest("created_at")
         self.assertEqual(movement.reference, "Baixa por Descarte")
         self.assertEqual(movement.notes, "Equipamento queimado por sobretensão")
+
+
+class ItemMetadataTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="metadata", password="secret")
+        self.client.force_login(self.user)
+
+        self.branch = Branch.objects.create(name="Matriz", code="MTZ", city="Sao Paulo", state="SP")
+        self.department = Department.objects.create(name="TI")
+        self.department.branches.add(self.branch)
+        self.employee = Employee.objects.create(
+            full_name="Paula Nunes",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch,
+        )
+        self.category = EquipmentCategory.objects.create(name="Notebooks")
+        self.item = InventoryItem.objects.create(
+            name="Notebook Dell",
+            category=self.category,
+            branch=self.branch,
+            assigned_employee=self.employee,
+            quantity=1,
+            status=InventoryStatus.IN_USE,
+        )
+
+    def test_item_metadata_returns_branch_and_department(self):
+        response = self.client.get(
+            reverse("inventory:item-metadata", args=[self.item.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["branch_id"], self.branch.pk)
+        self.assertEqual(response.json()["department_id"], self.department.pk)
+
+    def test_item_metadata_without_assigned_employee_returns_null_department(self):
+        stock_item = InventoryItem.objects.create(
+            name="Monitor LG",
+            category=self.category,
+            branch=self.branch,
+            quantity=1,
+        )
+        response = self.client.get(
+            reverse("inventory:item-metadata", args=[stock_item.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["branch_id"], self.branch.pk)
+        self.assertIsNone(response.json()["department_id"])
 
 
 

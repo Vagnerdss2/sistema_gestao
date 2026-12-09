@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Sistema de Gestao de TI{% endblock %}</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/css/tom-select.css" rel="stylesheet">
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-900">
     <div class="flex min-h-screen">
@@ -59,5 +60,19 @@
             </main>
         </div>
     </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.7.0/dist/js/tom-select.complete.min.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (typeof TomSelect === "undefined") return;
+            document.querySelectorAll("select.searchable-select").forEach(function (element) {
+                new TomSelect(element, {
+                    allowEmptyOption: true,
+                    maxOptions: 1000,
+                    sortField: { field: "text", direction: "asc" },
+                });
+            });
+        });
+    </script>
 </body>
 </html>

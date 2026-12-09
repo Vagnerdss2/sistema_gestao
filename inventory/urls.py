@@ -36,6 +36,7 @@ urlpatterns = [
     # CRUD de Itens
     path("novo/", views.InventoryItemCreateView.as_view(), name="item-create"),
     path("<int:pk>/", views.InventoryItemDetailView.as_view(), name="item-detail"),
+    path("<int:pk>/metadata/", views.item_metadata, name="item-metadata"),
     path("<int:pk>/editar/", views.InventoryItemUpdateView.as_view(), name="item-update"),
     path("<int:pk>/excluir/", views.InventoryItemDeleteView.as_view(), name="item-delete"),
 

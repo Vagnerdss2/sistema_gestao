@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% load core_extras %}
 
 {% block title %}{{ object.title }} | Servicos{% endblock %}
 {% block page_title %}Detalhes do Servico{% endblock %}
-{% block page_description %}Historico do atendimento, tecnico responsavel e itens envolvidos.{% endblock %}
+{% block page_description %}Historico do atendimento, equipamento, terceiro responsavel e itens envolvidos.{% endblock %}
 
 {% block content %}
     <section class="grid gap-6 xl:grid-cols-[2fr,1fr]">
@@ -12,12 +13,17 @@
                 <a href="{% url 'supportdesk:service-update' object.pk %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm text-white">Editar</a>
             </div>
             <dl class="grid gap-4 md:grid-cols-2">
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Tipo</dt><dd class="mt-1 font-medium">{{ object.get_service_type_display }}</dd></div>
                 <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Status</dt><dd class="mt-1 font-medium">{{ object.get_status_display }}</dd></div>
                 <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Data/Hora</dt><dd class="mt-1 font-medium">{{ object.service_datetime|date:"d/m/Y H:i" }}</dd></div>
-                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Usuario atendido</dt><dd class="mt-1 font-medium">{{ object.attended_user }}</dd></div>
-                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Tecnico</dt><dd class="mt-1 font-medium">{{ object.technician }}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Equipamento</dt><dd class="mt-1 font-medium">{{ object.equipment|default:"—" }}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Terceiro / Fornecedor</dt><dd class="mt-1 font-medium">{{ object.supplier|default:"—" }}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Usuario atendido (interno)</dt><dd class="mt-1 font-medium">{{ object.attended_user|default:"—" }}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Tecnico (interno)</dt><dd class="mt-1 font-medium">{{ object.technician|default:"—" }}</dd></div>
                 <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Setor</dt><dd class="mt-1 font-medium">{{ object.department }}</dd></div>
                 <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Filial</dt><dd class="mt-1 font-medium">{{ object.branch }}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Valor do Servico</dt><dd class="mt-1 font-medium">{% if object.service_value is not None %}{{ object.service_value|currency }}{% else %}—{% endif %}</dd></div>
+                <div class="rounded-xl border border-slate-200 p-4"><dt class="text-sm text-slate-500">Garantia</dt><dd class="mt-1 font-medium">{% if object.has_warranty %}Sim{% else %}Nao{% endif %}</dd></div>
             </dl>
 
             <div class="mt-6 rounded-xl border border-slate-200 p-4">
@@ -25,7 +31,7 @@
                 <p class="mt-1 font-medium">{{ object.short_description }}</p>
             </div>
             <div class="mt-4 rounded-xl border border-slate-200 p-4">
-                <p class="text-sm text-slate-500">Solucao aplicada</p>
+                <p class="text-sm text-slate-500">Servico efetuado / Solucao aplicada</p>
                 <p class="mt-1 whitespace-pre-line text-sm text-slate-700">{{ object.solution_description }}</p>
             </div>
         </article>

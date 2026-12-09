@@ -17,7 +17,7 @@
 
         <div class="grid gap-5 md:grid-cols-2">
             {% for field in form.visible_fields %}
-                <div class="{% if field.field.widget.input_type == 'textarea' %}md:col-span-2{% endif %}">
+                <div class="{% if field.field.widget.input_type == 'textarea' %}md:col-span-2{% endif %}" data-field="{{ field.name }}">
                     <label for="{{ field.id_for_label }}" class="block text-sm font-medium text-slate-700">
                         {{ field.label }}
                     </label>

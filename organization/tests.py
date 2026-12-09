@@ -92,6 +92,40 @@ class EmployeeModelTests(TestCase):
         self.assertIn("full_name", ctx.exception.message_dict)
         self.assertTrue(any("Já existe um colaborador" in err for err in ctx.exception.message_dict["full_name"]))
 
+    def test_employee_metadata_requires_login(self):
+        from django.urls import reverse
+
+        employee = Employee.objects.create(
+            full_name="Metadata Sem Login",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch_sp,
+        )
+        response = self.client.get(
+            reverse("organization:employee-metadata", args=[employee.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_employee_metadata_returns_json_for_logged_user(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+
+        User = get_user_model()
+        user = User.objects.create_user(username="metadata", password="password")
+        self.client.force_login(user)
+        employee = Employee.objects.create(
+            full_name="Metadata Logado",
+            job_title="Analista",
+            department=self.department,
+            branch=self.branch_sp,
+        )
+        response = self.client.get(
+            reverse("organization:employee-metadata", args=[employee.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["department_id"], self.department.pk)
+        self.assertEqual(response.json()["branch_id"], self.branch_sp.pk)
+
     def test_create_employee_via_view_without_email(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse

@@ -75,3 +75,8 @@ class CoreNavigationAndDashboardTests(TestCase):
         self.assertEqual(currency(None), "R$ 0,00")
         self.assertEqual(multiply(5, 10), Decimal("50.00"))
 
+    def test_base_template_includes_tom_select(self):
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "tom-select@2.7.0")
+        self.assertContains(response, "searchable-select")
+
