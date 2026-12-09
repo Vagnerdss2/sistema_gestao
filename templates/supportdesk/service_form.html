@@ -8,6 +8,7 @@
         const equipmentField = document.getElementById("id_equipment");
         const departmentField = document.getElementById("id_department");
         const branchField = document.getElementById("id_branch");
+        const formsetSection = document.querySelector("[data-formset-section]");
 
         let employeeRequestId = 0;
         let equipmentRequestId = 0;
@@ -63,6 +64,9 @@
             document.querySelectorAll('[data-field="equipment"], [data-field="supplier"], [data-field="service_value"], [data-field="has_warranty"]').forEach(function (element) {
                 element.classList.toggle("hidden", !isThirdParty);
             });
+            if (formsetSection) {
+                formsetSection.classList.toggle("hidden", isThirdParty);
+            }
         }
 
         serviceTypeField?.addEventListener("change", updateServiceTypeFields);
