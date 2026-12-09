@@ -458,6 +458,56 @@ class ServiceOrderViewTests(TestCase):
         self.assertContains(response, 'data-field="equipment"')
         self.assertContains(response, "syncEquipmentMetadata")
 
+    def test_service_form_marks_items_section_for_conditional_hide(self):
+        response = self.client.get(reverse("supportdesk:service-create"))
+        self.assertContains(response, "data-formset-section")
+        self.assertContains(response, "formsetSection")
+
+    def test_create_third_party_service_ignores_item_usages(self):
+        data = {
+            "service_type": ServiceType.THIRD_PARTY,
+            "title": "Manutencao sem itens",
+            "short_description": "Troca de placa",
+            "solution_description": "Placa trocada.",
+            "equipment": self.equipment.pk,
+            "supplier": self.supplier.pk,
+            "service_value": "100.00",
+            "department": self.department.pk,
+            "branch": self.branch.pk,
+            "service_datetime": "2026-12-08T12:00",
+            "status": ServiceStatus.DONE,
+        }
+        response = self.client.post(reverse("supportdesk:service-create"), data)
+        self.assertEqual(response.status_code, 302)
+        service = ServiceOrder.objects.get(title="Manutencao sem itens")
+        self.assertEqual(service.service_type, ServiceType.THIRD_PARTY)
+        self.assertFalse(service.item_usages.exists())
+
+    def test_create_internal_service_with_item_usage(self):
+        data = {
+            "service_type": ServiceType.INTERNAL,
+            "title": "Atendimento com peca",
+            "short_description": "Troca",
+            "solution_description": "Peca trocada.",
+            "attended_user": self.employee.pk,
+            "technician": self.technician.pk,
+            "department": self.department.pk,
+            "branch": self.branch.pk,
+            "service_datetime": "2026-12-08T11:00",
+            "status": ServiceStatus.DONE,
+            "item_usages-TOTAL_FORMS": "1",
+            "item_usages-INITIAL_FORMS": "0",
+            "item_usages-MIN_NUM_FORMS": "0",
+            "item_usages-MAX_NUM_FORMS": "1000",
+            "item_usages-0-item": self.equipment.pk,
+            "item_usages-0-usage_type": "part",
+            "item_usages-0-quantity": "1",
+        }
+        response = self.client.post(reverse("supportdesk:service-create"), data)
+        self.assertEqual(response.status_code, 302)
+        service = ServiceOrder.objects.get(title="Atendimento com peca")
+        self.assertEqual(service.item_usages.count(), 1)
+
 
 class ServiceOrderDashboardTests(TestCase):
     def setUp(self):

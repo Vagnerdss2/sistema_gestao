@@ -84,6 +84,14 @@ class ServiceOrderCreateView(AppFormPageView):
 
     def post(self, request, *args, **kwargs):
         form = ServiceOrderForm(request.POST)
+
+        if request.POST.get("service_type") == ServiceType.THIRD_PARTY:
+            if form.is_valid():
+                with transaction.atomic():
+                    form.save()
+                return redirect("supportdesk:service-list")
+            return self.render_to_response(self.get_context_data(form=form))
+
         formset = ServiceOrderItemUsageFormSet(request.POST)
         if form.is_valid() and formset.is_valid():
             with transaction.atomic():
@@ -113,6 +121,16 @@ class ServiceOrderUpdateView(ServiceOrderCreateView):
     def post(self, request, *args, **kwargs):
         service_order = ServiceOrder.objects.get(pk=kwargs["pk"])
         form = ServiceOrderForm(request.POST, instance=service_order)
+
+        if request.POST.get("service_type") == ServiceType.THIRD_PARTY:
+            if form.is_valid():
+                with transaction.atomic():
+                    form.save()
+                return redirect("supportdesk:service-list")
+            return self.render_to_response(
+                self.get_context_data(form=form, service_order=service_order)
+            )
+
         formset = ServiceOrderItemUsageFormSet(request.POST, instance=service_order)
         if form.is_valid() and formset.is_valid():
             with transaction.atomic():

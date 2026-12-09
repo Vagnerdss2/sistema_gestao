@@ -21,7 +21,7 @@ Teste único:
 .venv/bin/python manage.py test inventory.tests.InventoryFeatureTests.test_quick_stock_entry_reusing_registered_item
 ```
 
-Não há lint, formatador, typecheck, CI ou pre-commit configurados. A verificação é `manage.py check` + suíte (59 testes).
+Não há lint, formatador, typecheck, CI ou pre-commit configurados. A verificação é `manage.py check` + suíte (62 testes).
 
 ## Ambiente
 
@@ -51,6 +51,7 @@ Não há lint, formatador, typecheck, CI ou pre-commit configurados. A verifica�
 - `Employee.save()` gera `code`; `Employee.clean()` exige filial habilitada em `department.branches`, normaliza e-mail vazio para `None` e bloqueia nome duplicado no mesmo setor/filial.
 - `ServiceOrder.save()` chama `full_clean()` e preenche setor/filial a partir de `attended_user` (interno) ou do `equipment` (terceirizado); peças `PART` são baixadas por `process_service_item_usages` (idempotente via `stock_processed`).
 - `ServiceOrder` interno exige `attended_user` + `technician`; terceirizado exige `equipment` + `supplier` + `service_value` + `department` + `branch`. `service_value=0.00` é válido.
+- Serviço `third_party` não usa o formset `ServiceOrderItemUsage`: a seção “Itens relacionados” fica oculta e a view ignora o formset; interno continua usando.
 - Selects com muitos registros usam Tom Select 2.7.0 via CDN e a classe `searchable-select`; o `<select>` nativo permanece e funciona sem JavaScript.
 - `inventory:item-metadata` (`/estoque/<pk>/metadata/`) devolve filial/setor do equipamento para autopreencher o formulário de serviço.
 - Compra `Entregue` integra o estoque via `sync_purchase_order_to_inventory` (idempotente via `inventory_processed`).
