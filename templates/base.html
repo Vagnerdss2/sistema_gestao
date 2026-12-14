@@ -49,7 +49,10 @@
                 {% if messages %}
                     <div class="mb-4 space-y-2">
                         {% for message in messages %}
-                            <div class="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                            <div class="rounded-lg border px-4 py-3 text-sm
+                                {% if message.level_tag == 'warning' %}border-amber-200 bg-amber-50 text-amber-900
+                                {% elif message.level_tag == 'error' %}border-rose-200 bg-rose-50 text-rose-900
+                                {% else %}border-sky-200 bg-sky-50 text-sky-900{% endif %}">
                                 {{ message }}
                             </div>
                         {% endfor %}

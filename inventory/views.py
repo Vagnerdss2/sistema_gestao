@@ -35,7 +35,8 @@ class InventoryItemListView(AppListView):
     Regra:
     - Filtra estritamente itens onde 'assigned_employee__isnull=True' (apenas estoque geral disponível).
     - Apresenta métricas consolidadas (total de itens cadastrados, unidades físicas e valor total).
-    - Fornece filtros por texto (nome/marca/modelo/serial/patrimônio), filial, categoria e status.
+    - Fornece filtros por texto (nome/marca/modelo/serial/patrimônio), filial, categoria, status e estoque.
+    - Por padrão oculta itens sem estoque (quantidade zero), permitindo exibi-los pelo filtro de estoque.
     """
 
     model = InventoryItem
@@ -59,6 +60,7 @@ class InventoryItemListView(AppListView):
         status_filter = self.request.GET.get("status", "").strip()
         branch_filter = self.request.GET.get("branch", "").strip()
         category_filter = self.request.GET.get("category", "").strip()
+        stock_filter = self.request.GET.get("stock", "").strip()
 
         if q:
             qs = qs.filter(
@@ -82,6 +84,12 @@ class InventoryItemListView(AppListView):
 
         if category_filter and category_filter.isdigit():
             qs = qs.filter(category_id=int(category_filter))
+
+        if stock_filter == "out":
+            qs = qs.filter(quantity=0)
+        elif stock_filter != "all":
+            # Por padrão não exibe produtos sem estoque
+            qs = qs.filter(quantity__gt=0)
 
         return qs
 
@@ -108,6 +116,7 @@ class InventoryItemListView(AppListView):
         context["selected_status"] = self.request.GET.get("status", "").strip()
         context["selected_branch"] = self.request.GET.get("branch", "").strip()
         context["selected_category"] = self.request.GET.get("category", "").strip()
+        context["selected_stock"] = self.request.GET.get("stock", "").strip()
         return context
 
 
@@ -295,6 +304,8 @@ class QuickAssignView(AppFormPageView, FormView):
             form.add_error("item", "Selecione um item do estoque para atribuir.")
             return self.form_invalid(form)
 
+        warning_message = None
+
         with transaction.atomic():
             source_item = InventoryItem.objects.select_for_update().get(pk=item.pk)
 
@@ -308,6 +319,10 @@ class QuickAssignView(AppFormPageView, FormView):
 
             # Caso 1: Item patrimonial único (com serial ou patrimônio)
             if (source_item.serial_number or source_item.asset_tag) and source_item.quantity == 1:
+                if source_item.assigned_employee_id == employee.pk:
+                    warning_message = (
+                        f"Atenção: o item '{source_item.name}' já estava vinculado a {employee.full_name}."
+                    )
                 source_item.assigned_employee = employee
                 source_item.status = InventoryStatus.IN_USE
                 if employee.branch_id != source_item.branch_id:
@@ -354,6 +369,12 @@ class QuickAssignView(AppFormPageView, FormView):
                 ).first()
 
                 if assigned_item:
+                    previous_quantity = assigned_item.quantity
+                    warning_message = (
+                        f"Atenção: {employee.full_name} já possuía {previous_quantity} unidade(s) de "
+                        f"'{source_item.name}' vinculada(s). A quantidade foi somada para "
+                        f"{previous_quantity + quantity} unidade(s)."
+                    )
                     assigned_item.quantity += quantity
                     if source_item.unit_price and not assigned_item.unit_price:
                         assigned_item.unit_price = source_item.unit_price
@@ -390,6 +411,8 @@ class QuickAssignView(AppFormPageView, FormView):
                     notes=notes,
                 )
 
+        if warning_message:
+            messages.warning(self.request, warning_message)
         messages.success(
             self.request,
             f"Equipamento atribuído com sucesso! {quantity} unidade(s) de '{source_item.name}' vinculada(s) a {employee.full_name}.",
@@ -527,6 +550,8 @@ class InventoryItemAssignView(AppFormPageView, FormView):
         quantity = form.cleaned_data["quantity"]
         notes = form.cleaned_data.get("notes", "")
 
+        warning_message = None
+
         with transaction.atomic():
             source_item = InventoryItem.objects.select_for_update().get(pk=self.item.pk)
 
@@ -539,6 +564,10 @@ class InventoryItemAssignView(AppFormPageView, FormView):
 
             # Item com serial/patrimônio
             if (source_item.serial_number or source_item.asset_tag) and source_item.quantity == 1:
+                if source_item.assigned_employee_id == employee.pk:
+                    warning_message = (
+                        f"Atenção: o item '{source_item.name}' já estava vinculado a {employee.full_name}."
+                    )
                 source_item.assigned_employee = employee
                 source_item.status = InventoryStatus.IN_USE
                 if employee.branch_id != source_item.branch_id:
@@ -582,6 +611,12 @@ class InventoryItemAssignView(AppFormPageView, FormView):
                 ).first()
 
                 if assigned_item:
+                    previous_quantity = assigned_item.quantity
+                    warning_message = (
+                        f"Atenção: {employee.full_name} já possuía {previous_quantity} unidade(s) de "
+                        f"'{source_item.name}' vinculada(s). A quantidade foi somada para "
+                        f"{previous_quantity + quantity} unidade(s)."
+                    )
                     assigned_item.quantity += quantity
                     if source_item.unit_price and not assigned_item.unit_price:
                         assigned_item.unit_price = source_item.unit_price
@@ -617,6 +652,8 @@ class InventoryItemAssignView(AppFormPageView, FormView):
                     notes=notes,
                 )
 
+        if warning_message:
+            messages.warning(self.request, warning_message)
         messages.success(
             self.request,
             f"Baixa de {quantity} unidade(s) efetuada com sucesso! O item agora consta na aba Inventário vinculado a {employee.full_name}.",

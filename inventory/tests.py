@@ -2,6 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import WARNING
 from django.test import TestCase
 from django.urls import reverse
 
@@ -200,6 +201,56 @@ class InventoryFeatureTests(TestCase):
         self.item.refresh_from_db()
         self.assertEqual(self.item.quantity, 12)
 
+    def test_quick_assign_same_item_twice_to_employee_warns(self):
+        """Emite aviso ao vincular o mesmo item mais de uma vez ao mesmo colaborador."""
+        url = reverse("inventory:quick-assign")
+        first = self.client.post(
+            url,
+            {"item": self.item.pk, "employee": self.employee1.pk, "quantity": 2, "notes": "Primeira entrega"},
+            follow=True,
+        )
+        first_messages = list(first.context["messages"])
+        self.assertFalse(any(message.level == WARNING for message in first_messages))
+
+        second = self.client.post(
+            url,
+            {"item": self.item.pk, "employee": self.employee1.pk, "quantity": 1, "notes": "Segunda entrega"},
+            follow=True,
+        )
+        second_messages = list(second.context["messages"])
+        warning_messages = [str(message) for message in second_messages if message.level == WARNING]
+        self.assertEqual(len(warning_messages), 1)
+        self.assertIn("já possuía 2 unidade(s)", warning_messages[0])
+        self.assertIn(self.employee1.full_name, warning_messages[0])
+
+        assigned = InventoryItem.objects.get(
+            name=self.item.name,
+            assigned_employee=self.employee1,
+            status=InventoryStatus.IN_USE,
+        )
+        self.assertEqual(assigned.quantity, 3)
+
+    def test_item_assign_same_item_twice_to_employee_warns(self):
+        url = reverse("inventory:item-assign", kwargs={"pk": self.item.pk})
+        self.client.post(url, {"employee": self.employee1.pk, "quantity": 3, "notes": "Primeira entrega"})
+
+        response = self.client.post(
+            url,
+            {"employee": self.employee1.pk, "quantity": 2, "notes": "Segunda entrega"},
+            follow=True,
+        )
+        messages_list = list(response.context["messages"])
+        warning_messages = [str(message) for message in messages_list if message.level == WARNING]
+        self.assertEqual(len(warning_messages), 1)
+        self.assertIn("já possuía 3 unidade(s)", warning_messages[0])
+
+        assigned = InventoryItem.objects.get(
+            name=self.item.name,
+            assigned_employee=self.employee1,
+            status=InventoryStatus.IN_USE,
+        )
+        self.assertEqual(assigned.quantity, 5)
+
     def test_assign_employee_excess_quantity_validation_error(self):
         url = reverse("inventory:item-assign", kwargs={"pk": self.item.pk})
         data = {
@@ -242,6 +293,31 @@ class InventoryFeatureTests(TestCase):
         search_res = self.client.get(reverse("inventory:inventory-list"), {"colaborador": self.employee1.pk})
         self.assertEqual(search_res.status_code, 200)
         self.assertIn(assigned_item, search_res.context["objects"])
+
+    def test_stock_list_hides_zero_quantity_items_by_default(self):
+        """Garante que a aba Estoque oculta itens sem estoque por padrão e permite filtrá-los."""
+        zero_item = InventoryItem.objects.create(
+            name="Teclado Sem Estoque",
+            category=self.category,
+            brand="Logitech",
+            model="K120",
+            quantity=0,
+            unit_price=Decimal("90.00"),
+            branch=self.branch,
+        )
+
+        default_res = self.client.get(reverse("inventory:item-list"))
+        self.assertEqual(default_res.status_code, 200)
+        self.assertIn(self.item, default_res.context["objects"])
+        self.assertNotIn(zero_item, default_res.context["objects"])
+
+        all_res = self.client.get(reverse("inventory:item-list"), {"stock": "all"})
+        self.assertIn(self.item, all_res.context["objects"])
+        self.assertIn(zero_item, all_res.context["objects"])
+
+        out_res = self.client.get(reverse("inventory:item-list"), {"stock": "out"})
+        self.assertNotIn(self.item, out_res.context["objects"])
+        self.assertIn(zero_item, out_res.context["objects"])
 
     def test_delete_inventory_item(self):
         url = reverse("inventory:item-delete", kwargs={"pk": self.item.pk})

@@ -54,7 +54,7 @@
 
     <!-- Filter Bar -->
     <div class="mb-6 rounded-2xl bg-white p-5 shadow-sm border border-slate-200">
-        <form method="get" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-end">
+        <form method="get" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 items-end">
             <div class="lg:col-span-2">
                 <label for="search-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Buscar Item / Marca / Modelo / Patrimônio</label>
                 <input
@@ -109,12 +109,25 @@
                 </select>
             </div>
 
-            <div class="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+            <div>
+                <label for="stock-select" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Estoque</label>
+                <select
+                    id="stock-select"
+                    name="stock"
+                    class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200"
+                >
+                    <option value="" {% if not selected_stock %}selected{% endif %}>Com estoque</option>
+                    <option value="all" {% if selected_stock == "all" %}selected{% endif %}>Todos os itens</option>
+                    <option value="out" {% if selected_stock == "out" %}selected{% endif %}>Sem estoque</option>
+                </select>
+            </div>
+
+            <div class="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
                 <div class="flex items-center gap-3">
                     <button type="submit" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-sky-700 transition">
                         Aplicar Filtros
                     </button>
-                    {% if q or selected_status or selected_branch or selected_category %}
+                    {% if q or selected_status or selected_branch or selected_category or selected_stock %}
                         <a href="{% url 'inventory:item-list' %}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
                             Limpar Filtros
                         </a>
